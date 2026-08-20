@@ -78,7 +78,7 @@ function PageHeader({ section }: { section: MenuSection }) {
     <header className="mb-8 flex flex-col gap-5 border-b border-[#d9d2c6] pb-7 md:flex-row md:items-end md:justify-between">
       <div>
         <p className="mb-3 text-xs font-semibold uppercase tracking-[0.22em] text-[#bd5b37]">Menu management / {labels[section]}</p>
-        <h1 className="font-[family-name:var(--font-heading)] text-4xl font-semibold tracking-[-0.04em] text-[#20241f]">{labels[section]}</h1>
+        <h1 className="font-(family-name:--font-heading) text-4xl font-semibold tracking-[-0.04em] text-[#20241f]">{labels[section]}</h1>
         <p className="mt-2 max-w-xl text-sm leading-6 text-[#6d7169]">{descriptions[section]}</p>
       </div>
       <div className="flex items-center gap-2 rounded-full border border-[#d9d2c6] bg-[#fbf8f2] p-1">
@@ -196,5 +196,5 @@ function ModifiersManager() {
 }
 
 export function MenuManagement({ section }: { section: MenuSection }) {
-  return <main className="mx-auto w-full max-w-[1440px] px-5 py-8 md:px-10 md:py-12">{section === "categories" && <CategoriesManager />}{section === "products" && <ProductsManager />}{section === "modifiers" && <ModifiersManager />}</main>;
+  return <main className="mx-auto w-full max-w-360 px-5 py-8 md:px-10 md:py-12">{section === "categories" && <CategoriesManager />}{section === "products" && <ProductsManager />}{section === "modifiers" && <ModifiersManager />}</main>;
 }

@@ -10,6 +10,10 @@ const errorMessages: Record<string, string> = {
   CHECKOUT_ADDRESS_REQUIRED: "A delivery address is required for delivery orders.",
   RESTAURANT_NOT_FOUND: "The restaurant is not available right now.",
   ORDER_VALIDATION_FAILED: "One of the items changed. Please review your cart.",
+  PROMOTION_INVALID: "That promo code is not valid.",
+  PROMOTION_EXPIRED: "That promo code is not active today.",
+  PROMOTION_USAGE_LIMIT: "That promo code has reached its usage limit.",
+  PROMOTION_MINIMUM_NOT_MET: "Your order does not meet the minimum for that promo.",
 };
 
 export async function submitGuestCheckout(formData: FormData): Promise<CheckoutActionResult> {
@@ -25,6 +29,7 @@ export async function submitGuestCheckout(formData: FormData): Promise<CheckoutA
       orderType: String(formData.get("orderType") ?? "PICKUP") as GuestCheckoutInput["orderType"],
       deliveryAddress: String(formData.get("deliveryAddress") ?? ""),
       notes: String(formData.get("notes") ?? ""),
+      promotionCode: String(formData.get("promotionCode") ?? ""),
       items,
     };
     const result = await createGuestOrder(input);

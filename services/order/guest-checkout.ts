@@ -3,6 +3,7 @@ import "server-only";
 import { OrderType, Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { calculateVerifiedOrderPricing, type OrderPricingItemInput } from "@/services/order/pricing";
+import { validatePromotion } from "@/services/promotion/validation";
 
 const RESTAURANT_SLUG = "nusa-table";
 const TAX_RATE = 0.11;
@@ -18,6 +19,7 @@ export type GuestCheckoutInput = {
   orderType: "DINE_IN" | "PICKUP" | "DELIVERY";
   deliveryAddress?: string;
   notes?: string;
+  promotionCode?: string;
   items: CheckoutItemInput[];
 };
 
@@ -69,10 +71,15 @@ export async function createGuestOrder(input: GuestCheckoutInput): Promise<Guest
         });
         if (existing) return { orderNumber: existing.orderNumber, totalCents: new Prisma.Decimal(existing.total).mul(100).toNumber() };
 
-        const pricing = await calculateVerifiedOrderPricing(tx, restaurant.id, { items: input.items }, {
+        const basePricing = await calculateVerifiedOrderPricing(tx, restaurant.id, { items: input.items }, {
           taxRate: TAX_RATE,
           deliveryFeeCents: input.orderType === "DELIVERY" ? DELIVERY_FEE_CENTS : 0,
         });
+        const promotion = await validatePromotion(tx, restaurant.id, input.promotionCode, basePricing.subtotalCents);
+        const discountCents = promotion?.discountCents ?? 0;
+        const taxableCents = basePricing.subtotalCents - discountCents;
+        const taxCents = Math.max(0, Math.round(taxableCents * TAX_RATE));
+        const totalCents = taxableCents + taxCents + basePricing.deliveryFeeCents;
         const now = new Date();
         const order = await tx.order.create({
           data: {
@@ -83,17 +90,18 @@ export async function createGuestOrder(input: GuestCheckoutInput): Promise<Guest
             customerName: input.customerName.trim(),
             customerPhone: input.customerPhone.trim(),
             customerEmail: input.customerEmail?.trim() || null,
+            promotionId: promotion?.promotionId,
             deliveryAddress: input.deliveryAddress?.trim() || null,
             notes: input.notes?.trim() || null,
-            subtotal: money(pricing.subtotalCents),
-            discount: money(pricing.discountCents),
-            tax: money(pricing.taxCents),
-            deliveryFee: money(pricing.deliveryFeeCents),
-            total: money(pricing.totalCents),
+            subtotal: money(basePricing.subtotalCents),
+            discount: money(discountCents),
+            tax: money(taxCents),
+            deliveryFee: money(basePricing.deliveryFeeCents),
+            total: money(totalCents),
           },
         });
 
-        for (const item of pricing.items) {
+        for (const item of basePricing.items) {
           const sourceItem = input.items.find((candidate) => candidate.productId === item.productId);
           const options = await tx.modifierOption.findMany({
             where: { restaurantId: restaurant.id, id: { in: item.modifierOptionIds } },
@@ -124,7 +132,12 @@ export async function createGuestOrder(input: GuestCheckoutInput): Promise<Guest
           }
         }
 
-        return { orderNumber: order.orderNumber, totalCents: pricing.totalCents };
+        if (promotion) {
+          await tx.promotion.update({ where: { id: promotion.promotionId }, data: { usageCount: { increment: 1 } } });
+          await tx.promotionUsage.create({ data: { restaurantId: restaurant.id, promotionId: promotion.promotionId, orderId: order.id } });
+        }
+
+        return { orderNumber: order.orderNumber, totalCents };
       });
     } catch (error) {
       if (!isUniqueConflict(error) || attempt === 2) throw error;
